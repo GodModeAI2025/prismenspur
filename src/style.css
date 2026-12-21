@@ -139,7 +139,14 @@ textarea{background:white;border:1px solid var(--rule);padding:10px;border-radiu
 .example{display:grid;align-items:center;grid-template-columns:30% auto;gap:8px;background:#e8f0e9;padding:12px;border-radius:14px;margin:10px 0}
 #signal{font-weight:600}
 summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:550}
-#lan{padding:10px;background:white;border:1px solid var(--rule);border-radius:8px}
+[hidden]{display:none!important}
+#server p,#server small{display:block;color:var(--mute);font-size:.875rem;overflow-wrap:anywhere}
+#server label{margin-top:8px}
+#server small{margin-top:4px}
+#exchange button{margin-top:6px;width:100%}
+#route .rule{padding:4px 0;text-align:left}
+#route .rule i{flex:none}
+#server input,#lan{padding:10px;background:white;border:1px solid var(--rule);border-radius:8px}
 @media (hover:hover){
   .quiet:hover:not(:disabled),.project:hover,a:hover,.secondary:hover:not(:disabled),.modes button:hover:not([aria-pressed=true]){background:#1947430d}
   .primary:hover:not(:disabled){background:#0b615a}

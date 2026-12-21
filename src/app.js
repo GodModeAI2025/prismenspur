@@ -86,7 +86,7 @@ function landing(){
 function introLine(){
   const g=game;
   return `<div class="meta"><div>${icon(g.mode)} ${modes[g.mode]} · Runde ${g.round} <span> · ${labelRule(g.repeat)}</span></div>
-    ${g.mode==='net'?(Link.alive()?btn('disconnect','<i class="dot"></i> Verbunden · Trennen','quiet'):btn('reconnect','Erneut verbinden','secondary')):''}</div>`;
+    ${g.mode==='net'?(Link.alive()?btn('disconnect','<i class="dot"></i> '+(Link.viaRelay()?'TURN verbunden':'Verbunden')+' · Trennen','quiet'):btn('reconnect','Erneut verbinden','secondary')):''}</div>`;
 }
 function interlude(title,text,action,picture='lock',tag='Glasatelier'){
   return `<section class="pause"><div class="seal">${icon(picture)}</div><div class="eyebrow">${tag}</div><h1 tabindex="-1">${title}</h1><p>${text}</p>${action}</section>`;
@@ -293,6 +293,7 @@ function help(){
     <p>Streiche in den Notizen Gläser je Stelle. Diese Merkhilfe prüft keine Lösung. Der Pfeil am Probenblatt speichert die bisherigen Wertungen als Text.</p>
     <h3>Zu zweit</h3>
     <p>Lokal legt Person 1 die Folge und versiegelt sie vor der Übergabe. Auf zwei Geräten beginnt Gerät 1 als Setzer. Gerät 2 rät. Bei der Revanche tauscht ihr die Rollen.</p>
+    <p>Falls die direkte Verbindung scheitert, wählt auf beiden Geräten „Neu versuchen“. Schaltet vor dem Erstellen der Codes jeweils euren eigenen TURN-Dienst ein und gebt die Zugangsdaten neu ein.</p>
     <p>Spiel und Einstellungen bleiben im lokalen Browserspeicher, soweit verfügbar. Wer am gemeinsamen Gerät den Speicher untersucht, kann die Folge sehen. Nutzt getrennte Geräte für getrennte Spielstände.</p>
     ${btn('close','Verstanden','primary')}`);
 }
@@ -306,8 +307,8 @@ function audioDialog(){
 function netMenu(){
   show('net','Zwei Geräte',!Link.possible()?
     '<p>WebRTC-Datenkanäle fehlen. Wähle „Lokal“ und reicht das Gerät weiter.</p>'+btn('local','Lokal spielen','primary'):
-    '<p>Gerät 1 legt die Folge. Die Einladung bestimmt die Stufe. Gerät 2 rät.</p><p>Verbindet euch möglichst im selben WLAN. Die Codes enthalten Netzwerkadressen. Gebt sie nur eurer Spielpartnerin oder eurem Spielpartner. Keine Vermittlungsserver.</p>'+
-    btn('host','1 · Einladung erstellen','primary')+btn('join','2 · Einladung annehmen','secondary'));
+    '<p>Gerät 1 legt die Folge. Die Einladung bestimmt die Stufe. Gerät 2 rät.</p><p>Verbindet euch möglichst im selben WLAN. Die Codes enthalten Netzwerkadressen. Gebt sie nur eurer Spielpartnerin oder eurem Spielpartner. Für blockierte Netze lässt sich ein eigener TURN-Dienst einrichten.</p>'+
+    btn('host','1 · Einladung vorbereiten','primary')+btn('join','2 · Einladung annehmen','secondary'));
 }
 function onConnected(){
   if(dialogType==='pair') {dialogType='';dismiss();pairing++;}
@@ -325,40 +326,91 @@ function onDisconnected(reason){
 const readCode=title=>'<label for="incoming">'+title+'</label><textarea id="incoming" maxlength="40000" rows="3" spellcheck="false" autocomplete="off"></textarea>';
 const copyCode=title=>'<label for="outgoing">'+title+'</label><textarea id="outgoing" rows="3" readonly spellcheck="false"></textarea>'+btn('copy','Code kopieren','secondary','disabled')+
   '<details><summary>Falls die Verbindung scheitert</summary><p>Tauscht neue Codes aus. Falls euer WLAN lokale Gerätenamen blockiert, könnt ihr vor dem Kopieren jeweils eure eigene private IPv4-Adresse aus den WLAN-Einstellungen eintragen. Sie wird im Code an die andere Seite weitergegeben und hier nicht gespeichert. Lasst das Feld sonst leer.</p><label for="lan">Eigene WLAN-Adresse (optional)</label><input id="lan" autocomplete="off" spellcheck="false" maxlength="15" inputmode="decimal" disabled></details>';
+function turnFields(){
+  return '<label for="relayURL">TURN-Adresse</label><input id="relayURL" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" aria-describedby="format">'+
+    '<small id="format">Beginne mit turn: oder turns: und ergänze Host und Port. Für TCP kannst du ?transport=tcp anfügen.</small>'+
+    '<label for="relayUser">Benutzername</label><input id="relayUser" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512">'+
+    '<label for="relayPass">Passwort</label><input id="relayPass" type="password" maxlength="1024" autocomplete="off" spellcheck="false">'+
+    '<p>Dein Dienst sieht Netzwerkadressen und leitet verschlüsselte Daten weiter. Gib nur eigene Zugangsdaten ein. Die App verwendet sie für diesen Versuch und speichert sie nicht. Richte beide Geräte getrennt ein.</p>';
+}
+function readServer(){
+  if(!$('relayURL')) return null;
+  const urls=$('relayURL').value.trim(),username=$('relayUser').value.trim(),credential=$('relayPass').value;
+  const parts=/^(turns?):(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[a-f\d:]+\])(?::(\d{1,5}))?(?:\?transport=(udp|tcp))?$/i.exec(urls);
+  if(!parts||(parts[2]&&(+parts[2]<1||+parts[2]>65535))||(/^turns:/i.test(urls)&&/transport=udp/i.test(urls))){
+    $('relayURL').focus();
+    throw new Link.PairingError('Prüfe die TURN-Adresse. Verwende nur Host und optional Port und Transport, ohne Zugangsdaten in der Adresse.');
+  }
+  if(!username||!credential){
+    $(username?'relayPass':'relayUser').focus();
+    throw new Link.PairingError('Ergänze Benutzername und Passwort.');
+  }
+  return {urls,username,credential};
+}
 function pairingView(host){
-  const ticket=++pairing;
-  show('pair',host?'Gerät 1 · Einladung':'Gerät 2 · Antwort',
-    '<p>'+(host?'Gib den Einladungscode an Gerät 2 weiter und füge dessen Antwort hier ein.':'Füge die Einladung von Gerät 1 ein. Schicke danach deinen Antwortcode zurück.')+'</p>'+
-    (host?copyCode('Einladungscode')+readCode('Antwortcode')+btn('connect','Verbinden','primary','disabled'):
-      readCode('Einladungscode')+btn('answer','Antwort erstellen','primary')+'<div id="reply"></div>')+
-    '<p id="signal" role="status"></p>'+btn('cancel','Verbindung abbrechen','quiet'));
-  if(host) negotiate('offer',ticket);
+  ++pairing;
+  const role=host?'Gerät 1 · Einladung':'Gerät 2 · Antwort';
+  show('pair',role,
+    '<p>'+(host?'Erstelle einen neuen Code für Gerät 2.':'Füge die Einladung von Gerät 1 ein und schicke danach deinen Antwortcode zurück.')+'</p>'+
+    (host?'':readCode('Einladungscode'))+
+    '<div id="route">'+btn('relay','<span>Eigenen TURN-Dienst nutzen</span><i></i>','rule','role="switch" aria-checked="false" aria-controls="server"')+
+    '<div id="server"><p>Standardmäßig direkt. Falls das WLAN oder der Browser das verhindert, könnt ihr einen eigenen TURN-Dienst verwenden.</p></div></div>'+
+    btn(host?'offer':'answer',host?'Einladung erstellen':'Antwort erstellen','primary')+
+    '<p id="signal" role="status"></p><div id="exchange"></div>'+
+    btn('retry','Neu versuchen','secondary','hidden')+btn('cancel','Verbindung abbrechen','quiet'));
 }
 async function negotiate(action,ticket=pairing){
-  const control=action==='offer'?'connect':action;
-  const incoming=$('incoming').value.trim();
-  document.querySelector('[data-do="'+control+'"]').disabled=true;
-  $('signal').textContent='Netzwerk wird vorbereitet …';
+  const control=modal.querySelector('[data-do="'+action+'"]');
+  const incoming=$('incoming')?.value.trim();
+  const status=$('signal');
+  let server=null;
+  if(action!=='connect'){
+    try{server=readServer();}
+    catch(error){
+      status.textContent=error instanceof Link.PairingError?error.message:'Bitte prüfe deine Eingaben.';
+      status.scrollIntoView({block:'nearest'});
+      return;
+    }
+    $('route').remove();
+    if($('incoming')) $('incoming').readOnly=true;
+    control.hidden=true;
+  }
+  control.disabled=true;
+  modal.querySelector('[data-do="retry"]').hidden=false;
+  status.textContent=server?'TURN-Verbindung wird vorbereitet …':'Netzwerk wird vorbereitet …';
+  const relay=!!server||Link.viaRelay();
   try{
-    const code=await Link[action==='connect'?'finish':action](incoming);
+    const pending=action==='offer'?Link.offer(server):action==='answer'?Link.answer(incoming,server):Link.finish(incoming);
+    server=null;
+    const code=await pending;
     if(pairing!==ticket||dialogType!=='pair') return;
-    if(action==='answer') $('reply').innerHTML=copyCode('Antwortcode');
     if(action!=='connect'){
       originalCode=code;
+      $('exchange').innerHTML=copyCode(action==='offer'?'Einladungscode':'Antwortcode')+
+        (action==='offer'?readCode('Antwortcode')+btn('connect','Verbinden','primary'):'');
       $('outgoing').value=code;
-      $('lan').disabled=false;
+      if(relay) $('exchange').querySelector('details').remove();
+      else $('lan').disabled=false;
       modal.querySelector('[data-do="copy"]').disabled=false;
     }
-    if(action==='offer') document.querySelector('[data-do="connect"]').disabled=false;
-    $('signal').textContent=action==='offer'?'Warte auf den Antwortcode …':action==='answer'?'Warte, bis Gerät 1 die Antwort einfügt …':'Warte auf den Datenkanal …';
+    status.textContent=(relay?'Über TURN. ':'')+(action==='offer'?'Gib den Code an Gerät 2 weiter und füge die Antwort ein.':action==='answer'?'Warte, bis Gerät 1 die Antwort einfügt …':'Warte auf den Datenkanal …');
   }catch(err){
     if(pairing!==ticket||dialogType!=='pair') return;
-    const message=err.name==='Error'?err.message:'Verbindung nicht möglich. Prüft die Codes und das lokale Netzwerk oder spielt an einem Gerät.';
-    if(action==='offer') {Link.stop();onDisconnected(message);}
-    else {
-      if(action==='answer') Link.stop();
+    const message=err instanceof Link.PairingError?err.message:relay?
+      'Verbindung nicht möglich. Prüfe deinen TURN-Dienst und die Zugangsdaten.':
+      'Verbindung nicht möglich. Prüft die Codes und das Netzwerk oder nutzt einen eigenen TURN-Dienst.';
+    if(action!=='connect'){
+      Link.stop();
+      const host=action==='offer';
+      pairingView(host);
+      if(!host) $('incoming').value=incoming;
+      if(relay) perform('relay');
       $('signal').textContent=message;
-      document.querySelector('[data-do="'+control+'"]').disabled=false;
+      $('signal').scrollIntoView({block:'nearest'});
+      modal.querySelector('[data-do="'+action+'"]').textContent='Erneut versuchen';
+    } else {
+      status.textContent=message;
+      control.disabled=false;
     }
   }
 }
@@ -395,7 +447,19 @@ function perform(id){
     case 'host':dismiss();start('net');return pairingView(true);
     case 'join':return pairingView(false);
     case 'reconnect':return Link.possible()?pairingView(!g.seat):netMenu();
-    case 'answer':case 'connect':return negotiate(action);
+    case 'relay':{
+      const enabled=!$('relayURL');
+      modal.querySelector('[data-do="relay"]').setAttribute('aria-checked',String(enabled));
+      $('server').innerHTML=enabled?turnFields():'<p>Direktverbindung ohne TURN-Dienst.</p>';
+      if(enabled) $('relayURL').focus();
+      return;
+    }
+    case 'retry':{
+      const host=game?.seat===0;
+      dismiss();
+      return pairingView(host);
+    }
+    case 'offer':case 'answer':case 'connect':return negotiate(action);
     case 'copy':return copy();
     case 'disconnect':return ask('stop','Verbindung trennen?','Die Runde pausiert. Zum Weiterspielen braucht ihr neue Codes und beide Spielstände.','Trennen');
     case 'stop':dismiss();Link.stop();return onDisconnected('Ihr habt die Verbindung getrennt.');

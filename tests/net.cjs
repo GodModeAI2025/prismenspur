@@ -6,9 +6,43 @@ const click=(p,id)=>get(p,id).click();
 const wait=(p,id)=>get(p,id).waitFor();
 const read=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('prismenspur.1')).g);
 const messages=[],errors=[];
+const relay=process.env.RELAY?JSON.parse(require('node:fs').readFileSync(0,'utf8')):null;
+function clean(text){
+  return !relay||Object.values(relay).every(v=>!text.includes(v));
+}
+function inspectCode(value){
+  const decoded=Buffer.from(value.slice(4),'base64').toString();
+  assert(clean(decoded)&&clean(value),'unexpected TURN data in code');
+  const candidates=JSON.parse(decoded).sdp.split(/\r?\n/).filter(s=>s.startsWith('a=candidate:'));
+  assert(candidates.length);
+  if(relay) assert(candidates.every(s=>s.includes(' typ relay')));
+}
+async function configure(p){
+  if(!relay)return;
+  await click(p,'relay');
+  for(const [selector,key] of [['#relayURL','urls'],['#relayUser','username'],['#relayPass','credential']]){
+    assert.equal(await p.inputValue(selector),'');
+    await p.fill(selector,relay[key]);
+  }
+}
+async function route(p){
+  const result=await p.evaluate(async()=>{
+    const report=await window.testPeer.getStats();
+    const entries=[...report.values()];
+    const id=entries.find(x=>x.type==='transport'&&x.selectedCandidatePairId)?.selectedCandidatePairId;
+    const pair=id?report.get(id):entries.find(x=>x.type==='candidate-pair'&&x.state==='succeeded'&&(x.selected||x.nominated));
+    if(!pair)return [];
+    return [report.get(pair.localCandidateId)?.candidateType,report.get(pair.remoteCandidateId)?.candidateType];
+  });
+  assert.equal(result.length,2);
+  if(relay) assert.deepEqual(result,['relay','relay']);
+  else assert(!result.includes('relay'));
+  return result.join('/');
+}
 async function open(c,side) {
  const p=await c.newPage();
- p.setDefaultTimeout(13500);
+ p.setDefaultTimeout(18000);
+ p.on('console',m=>{if(!clean(m.text())) errors.push('private data in console');});
  p.on('console',m=>{if(m.text().startsWith('peer '))console.log(side,m.text());});
  p.on('pageerror',err=>errors.push(err.message));
  p.on('console',m=>{if(m.text().startsWith('wire ')) messages.push([side,JSON.parse(m.text().slice(5))]);});
@@ -18,6 +52,7 @@ async function open(c,side) {
    window.RTCPeerConnection=class extends PC{
      constructor(...a){
        super(...a);
+       window.testPeer=this;
        for (const n of ['iceconnectionstatechange','connectionstatechange','datachannel']) this.addEventListener(n,()=>console.log('peer '+n+' '+this.iceConnectionState+' '+this.connectionState));
        this.addEventListener('icecandidate',e=>{if(e.candidate)console.log('peer '+e.candidate.type+' mdns '+e.candidate.address?.endsWith('.local'));});
      }
@@ -44,7 +79,7 @@ async function open(c,side) {
  return p;
 }
 async function direct(p){
- if(!process.env.LAN)return;
+ if(relay||!process.env.LAN)return;
  const addr=Object.values(require('node:os').networkInterfaces()).flat().find(x=>x.family==='IPv4'&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address));
  assert(addr,'local network address required');
  await p.locator('summary').click();
@@ -53,6 +88,31 @@ async function direct(p){
  await p.fill('#lan',addr.address);
  assert(!await get(p,'copy').isDisabled());
 }
+async function checkFailure(a){
+  await a.setViewportSize({width:320,height:568});
+  await click(a,'relay');
+  await a.screenshot({path:'.tmp/relay-mobile.png'});
+  assert(await a.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth));
+  await a.fill('#relayURL','https://invalid.invalid');
+  await click(a,'offer');
+  assert.match(await a.locator('#signal').innerText(),/Prüfe/);
+  assert(!await a.evaluate(()=>!!window.testPeer));
+  await a.fill('#relayURL',relay.urls);
+  await click(a,'offer');
+  assert.match(await a.locator('#signal').innerText(),/Benutzername/);
+  await click(a,'relay');
+  assert.equal(await a.locator('#relayPass').count(),0);
+  await configure(a);
+  await a.fill('#relayPass','invalid-'+relay.credential);
+  await click(a,'offer');
+  await a.waitForFunction(()=>document.querySelector('#signal')?.textContent.includes('Kein TURN-Kanal'));
+  assert.equal(await a.inputValue('#relayPass'),'');
+  assert.equal(await a.inputValue('#relayUser'),'');
+  assert(!await a.locator('#outgoing').count());
+  await click(a,'relay');
+  await a.setViewportSize({width:1000,height:800});
+  console.log('invalid URL, incomplete credentials, rejected password and clearing OK');
+}
 async function pair(a,b,resume=false){
  if(resume){
    await click(a,'reconnect');await click(b,'reconnect');
@@ -60,24 +120,41 @@ async function pair(a,b,resume=false){
    for(const p of [a,b]){await click(p,'mode-net');await click(p,'start');}
    await click(a,'host');await click(b,'join');
  }
+ if(relay&&!resume){
+   if(process.env.TEST_FAILURE) await checkFailure(a);
+   await configure(a);await click(a,'offer');
+   await a.waitForFunction(()=>document.querySelector('#outgoing')?.value);
+   await click(a,'retry');
+   assert(!await a.locator('#outgoing').count());
+   assert(!await a.locator('#relayPass').count());
+ }
+ await configure(a);await click(a,'offer');
  await a.waitForFunction(()=>document.querySelector('#outgoing')?.value);
  await direct(a);await click(a,'copy');
  await a.waitForFunction(()=>window.copied===document.querySelector('#outgoing').value);
  const invitation=await a.evaluate(()=>window.copied);
+ inspectCode(invitation);
  if(!resume){
    await b.fill('#incoming','nope');await click(b,'answer');
    assert.match(await b.locator('#signal').innerText(),/ungültig/);
  }
+ await configure(b);
  await b.fill('#incoming',invitation);
  await click(b,'answer');
  await b.waitForFunction(()=>document.querySelector('#outgoing')?.value);
  await direct(b);await click(b,'copy');
  await b.waitForFunction(()=>window.copied===document.querySelector('#outgoing').value);
  const answer=await b.evaluate(()=>window.copied);
+ inspectCode(answer);
  await a.fill('#incoming',answer);await click(a,'connect');
  await Promise.all([wait(a,'disconnect'),wait(b,'disconnect')]);
+ console.log('selected pairs',await route(a),await route(b));
  for(const p of [a,b]){
-   const storage=await p.evaluate(()=>JSON.stringify(localStorage));
+   const storage=await p.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
+   assert(clean(storage));
+   assert(clean(await p.content()));
+   assert.equal(await p.locator('#relayPass').count(),0);
+   if(relay)assert.match(await get(p,'disconnect').innerText(),/TURN/);
    assert(!/candidate|fingerprint|PS1\.|sdp|ice-ufrag/i.test(storage));
  }
 }
@@ -109,6 +186,14 @@ async function game(){
     await wait(b,'check');await checkPrivate(b);
     await put(b,'1121');await row(a,1);await row(b,1);
     assert.deepEqual((await read(b)).rows,[{a:[0,0,1,0],e:1,m:1}]);
+    if(relay){
+      const saving=b.waitForEvent('download');
+      await click(b,'export');
+      const download=await saving;
+      const text=require('node:fs').readFileSync(await download.path(),'utf8');
+      await download.delete();
+      assert(clean(text)&&!text.includes('Lösung'));
+    }
     await click(b,'notes');await click(b,'note-18');await b.keyboard.type('13');
     await click(a,'disconnect');await click(a,'stop');
     await Promise.all([wait(a,'reconnect'),wait(b,'reconnect')]);
@@ -158,12 +243,16 @@ async function game(){
     assert.equal(messages.filter(([,m])=>m.b?.solution).length,3);
     await a.reload();await b.reload();
     for(const p of [a,b])await p.locator('.answer').waitFor();
+    assert(clean(JSON.stringify(messages)));
     assert.deepEqual(errors,[]);
     console.log('confirmed surrender, wire format OK',messages.length,'messages');
    }catch(e){
-     for(const p of [a,b])if(!p.isClosed()) console.log((await p.locator('body').innerText()).slice(0,600));
-     console.log(errors);throw e;
+     for(const p of [a,b])if(!p.isClosed()){
+       const text=await p.locator('body').innerText();
+       if(clean(text)) console.log(text.slice(-460));
+     }
+     throw e;
    }
  }finally{for(const b of browsers)await b.close();}
 }
-game().catch(e=>{console.error(e);process.exitCode=1;});
+game().catch(e=>{console.error(clean(String(e.stack))?e.stack:'test failed while using private input');process.exitCode=1;});

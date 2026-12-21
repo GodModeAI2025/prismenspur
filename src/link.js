@@ -1,13 +1,15 @@
 'use strict';
 // Pairing codes exist only in the open dialog and the current peer connection.
 const Link=(()=>{
-  let pc, channel, timer, joined=false;
+  let pc, channel, timer, joined=false, relay=false;
+  class PairingError extends Error {}
+  const hint=()=>relay?'Prüft TURN-Adresse und Zugang. Erstellt danach neue Codes.':'Versucht es mit einer eigenen WLAN-Adresse oder einem eigenen TURN-Dienst.';
   const possible=()=>typeof RTCPeerConnection==='function' && !!RTCPeerConnection.prototype.createDataChannel;
   const alive=()=>joined && channel?.readyState==='open';
   function stop(){
     clearTimeout(timer);
     const old=pc;
-    pc=null; joined=false; channel=null;
+    pc=null; joined=false; channel=null; relay=false;
     old?.close();
   }
   function broken(reason) {
@@ -102,31 +104,49 @@ const Link=(()=>{
   }
   function watch(conn){
     clearTimeout(timer);
-    timer=setTimeout(()=>{if(pc===conn&&!joined) broken('Zeit abgelaufen. Prüft das Netzwerk und tauscht neue Codes aus.');},180000);
+    timer=setTimeout(()=>{if(pc===conn&&!joined) broken('Zeit abgelaufen. '+hint());},180000);
   }
-  function create(){
+  function create(server){
     stop();
-    const conn=new RTCPeerConnection({iceServers:[]});
+    const conn=new RTCPeerConnection(server
+      ? {iceServers:[server],iceTransportPolicy:'relay'}
+      : {iceServers:[]});
+    relay=!!server;
     pc=conn;
     conn.onconnectionstatechange=()=>{
       if(pc===conn&&['disconnected','failed','closed'].includes(conn.connectionState))
-        broken('Verbindung verloren. Tauscht neue Codes aus.');
+        broken('Verbindung verloren. '+hint());
     };
     watch(conn);
     return conn;
   }
   async function collect(conn,description,round=game.round,state=game){
+    if(pc!==conn) return;
     await conn.setLocalDescription(description);
     if(conn.iceGatheringState!=='complete'){
       await new Promise(resolve=>{
-        const done=()=>{clearTimeout(limit);resolve();};
-        const limit=setTimeout(done,5500);
+        // Some browsers keep gathering long after a usable relay address is ready.
+        function done(){
+          clearTimeout(limit);
+          conn.onicegatheringstatechange=null;
+          conn.onicecandidate=null;
+          resolve();
+        }
+        const limit=setTimeout(done,relay?12000:5500);
         conn.onicegatheringstatechange=()=>{if(conn.iceGatheringState==='complete') done();};
+        if(relay){
+          const ready=()=>{if(/^a=candidate:.* typ relay\b/m.test(conn.localDescription?.sdp)) done();};
+          conn.onicecandidate=ready;
+          ready();
+        }
       });
     }
     if(pc!==conn) return;
     const {type,sdp}=conn.localDescription;
-    if(!sdp.includes('a=candidate:')) throw Error('Keine lokale Netzwerkadresse verfügbar. Prüft die Browserfreigabe oder spielt an einem Gerät.');
+    const candidates=sdp.split(/\r?\n/).filter(line=>line.startsWith('a=candidate:'));
+    if(relay&&(!candidates.length||!candidates.every(line=>/ typ relay\b/.test(line))))
+      throw new PairingError('Kein TURN-Kanal verfügbar. '+hint());
+    if(!candidates.length) throw new PairingError('Keine lokale Netzwerkadresse verfügbar. Nutzt einen eigenen TURN-Dienst oder spielt an einem Gerät.');
     return 'PS1.'+btoa(JSON.stringify({type,sdp,id:state.id,r:round,repeat:state.repeat,resume:round>1||state.rows.length>0||!!state.result}));
   }
   function parse(value,type){
@@ -137,11 +157,11 @@ const Link=(()=>{
       if(!Prism.exact(m,['type','sdp','id','r','repeat','resume'])||!Prism.tag(m.id)||m.type!==type||
         !Number.isSafeInteger(m.r)||m.r<1||typeof m.resume!=='boolean'||typeof m.repeat!=='boolean'||typeof m.sdp!=='string'||
         !m.sdp.includes('m=application ')||/^m=(audio|video)/m.test(m.sdp)) throw Error();
-    } catch {throw Error('Dieser Code ist ungültig. Kopiere den vollständigen '+(type==='offer'?'Einladungscode.':'Antwortcode.'));}
+    } catch {throw new PairingError('Dieser Code ist ungültig. Kopiere den vollständigen '+(type==='offer'?'Einladungscode.':'Antwortcode.'));}
     if(game && (m.id!==game.id||game.repeat!==m.repeat||
         (m.r!==game.round && !(type==='offer'&&game.again&&m.r===game.round+1))))
-      throw Error('Der Code gehört zu einer anderen Runde. Prüft die gespeicherten Spielstände.');
-    if(!game&&(m.r!==1||m.resume)) throw Error('Dafür brauchst du den ursprünglichen Spielstand auf diesem Gerät.');
+      throw new PairingError('Der Code gehört zu einer anderen Runde. Prüft die gespeicherten Spielstände.');
+    if(!game&&(m.r!==1||m.resume)) throw new PairingError('Dafür brauchst du den ursprünglichen Spielstand auf diesem Gerät.');
     return m;
   }
   // Optional explicit address from the owner of the sending device. Never discover it.
@@ -156,14 +176,16 @@ const Link=(()=>{
       (_,prefix,suffix)=>prefix+value+suffix);
     return 'PS1.'+btoa(JSON.stringify(data));
   }
-  async function offer(){
-    const conn=create();
+  async function offer(server){
+    const conn=create(server);
+    server=null;
     attach(conn,conn.createDataChannel('prism-1'));
     return collect(conn,await conn.createOffer());
   }
-  async function answer(value){
+  async function answer(value,server){
     const m=parse(value,'offer');
-    const conn=create();
+    const conn=create(server);
+    server=null;
     conn.ondatachannel=e=>{if(pc===conn) attach(conn,e.channel);};
     await conn.setRemoteDescription({sdp:m.sdp,type:m.type});
     if(pc!==conn) return;
@@ -177,5 +199,5 @@ const Link=(()=>{
     await conn.setRemoteDescription({sdp:m.sdp,type:m.type});
     if(pc===conn&&!joined) watch(conn);
   }
-  return {possible,alive,stop,again,sync,request,offer,answer,finish,manual};
+  return {possible,alive,stop,again,sync,request,offer,answer,finish,manual,PairingError,viaRelay:()=>relay};
 })();

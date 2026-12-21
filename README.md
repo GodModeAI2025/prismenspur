@@ -42,15 +42,28 @@ Im Probenblatt steht der jüngste Versuch oben. Der Pfeil speichert die geprüft
 
 ### Zwei Geräte
 
-Verwendet zwei unabhängige Browserprofile oder Geräte im selben vertrauenswürdigen lokalen Netz. Öffnet dieselbe Ausgabe auf beiden Seiten. Die erste Seite bestimmt die Stufe.
+Verwendet zwei unabhängige Browserprofile oder Geräte. Für eine direkte Verbindung eignet sich ein gemeinsames vertrauenswürdiges WLAN. Öffnet dieselbe Ausgabe auf beiden Seiten. Die erste Seite bestimmt die Stufe.
 
-1. Wählt „Zwei Geräte“ und „Geräte verbinden“. Gerät 1 erstellt die Einladung und reicht den ganzen Code an Gerät 2 weiter.
+1. Wählt „Zwei Geräte“ und „Geräte verbinden“. Gerät 1 wählt „Einladung vorbereiten“, legt den Verbindungsweg fest und drückt „Einladung erstellen“. Reicht den ganzen Code an Gerät 2 weiter.
 2. Gerät 2 nimmt die Einladung an, fügt den Code ein und erstellt die Antwort. Übermittelt den Antwortcode zurück. Falls automatisches Kopieren gesperrt ist, markiert die App den Text zum manuellen Kopieren.
 3. Gerät 1 fügt die Antwort ein und wählt „Verbinden“. Die Codes sind kurzlebig und enthalten Verbindungsdaten. Teilt sie nur miteinander. Beachtet auch den Verlauf eurer Zwischenablage.
 4. Gerät 1 versiegelt die Folge. Gerät 2 legt seine Proben. Das setzende Gerät wertet aus. Bei Zustimmung beider Seiten wechselt die Revanche die Rollen. Gerät 1 bleibt für Einladungen zuständig.
 5. Nach einer Trennung oder einem Neuladen öffnet dieselben Dateien in denselben Profilen. Gerät 1 erstellt eine neue Einladung. Gerät 2 fügt sie im gespeicherten Spiel ein. Die offene Probe und der Verlauf werden abgeglichen. Ihr braucht beide Spielstände.
 
-Die App nutzt WebRTC ohne externe STUN-, TURN- oder Signalisierungsserver. Browser und Netzwerk müssen eine direkte Verbindung zulassen. Bei blockierten lokalen Gerätenamen tauscht ihr **neue** Codes aus. Öffnet „Falls die Verbindung scheitert“ und tragt vor dem Kopieren jeweils die **eigene private IPv4-Adresse** aus den WLAN-Einstellungen ein. Sie ersetzt einen lokalen Gerätenamen im jeweiligen Code. Die App ermittelt diese Adresse nicht selbst. Wenn der Browser gar keine Adresse bereitstellt oder das Netz Geräte isoliert, probiert einen anderen Browser oder spielt „Lokal“.
+### Wenn die direkte Verbindung scheitert
+
+Prismenspur startet ohne voreingestellte Netzwerkdienste. Bei blockierten lokalen Gerätenamen tauscht ihr **neue** Codes aus. Öffnet „Falls die Verbindung scheitert“ und tragt vor dem Kopieren jeweils die **eigene private IPv4-Adresse** aus den WLAN-Einstellungen ein. Sie ersetzt einen lokalen Gerätenamen im jeweiligen Code. Die App ermittelt diese Adresse nicht selbst. Fehlt eine nutzbare lokale Adresse, könnt ihr einen eigenen TURN-Dienst verwenden oder an einem Gerät spielen.
+
+### Optional über einen eigenen TURN-Dienst
+
+TURN leitet die WebRTC-Verbindung über einen von euch gewählten Server. Der Betreiber sieht Verbindungsadressen und überträgt die verschlüsselten Datenpakete. Verwendet einen Dienst, dem ihr vertraut.
+
+1. Wählt während des Austauschs „Neu versuchen“ oder öffnet die pausierte Runde erneut. Gerät 1 bereitet eine neue Einladung vor, Gerät 2 nimmt sie an.
+2. Schaltet **auf beiden Seiten vor dem Erstellen des jeweiligen Codes** „Eigenen TURN-Dienst nutzen“ ein. Tragt jeweils die von eurem Dienst bereitgestellte Adresse, den Benutzernamen und das Passwort ein. Die Adresse beginnt mit `turn:` oder `turns:`. Host und optionaler Port folgen ohne Schrägstriche. Falls vorgesehen, ergänzt ihr `?transport=tcp`.
+3. Erst beim Erstellen der Einladung oder Antwort kontaktiert der Browser den Dienst. Tauscht die neuen Codes aus. Bei Erfolg steht oben „TURN verbunden“. Für eine Seite mit aktivem TURN ist ausschließlich der Relay-Weg zugelassen.
+4. Bei einem Fehler prüft die Adresse und Zugangsdaten. Wiederholt die Eingabe für den nächsten Versuch. Die App speichert die Zugangsdaten weder im Spielstand noch in den Codes oder in eigenen Protokollen. Beachtet die separaten Einstellungen eures Passwortmanagers.
+
+Ein TURN-Dienst ist im Spielpaket nicht enthalten. Die lokale Testinstanz gehört ausschließlich zur Entwicklungsprüfung.
 
 ## Speichern und Beenden
 
