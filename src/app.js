@@ -57,13 +57,11 @@ const named=(id,pict,label,style='',attrs='')=>btn(id,icon(pict),style,`aria-lab
 const dim=condition=>condition?'disabled':'';
 const pressed=value=>'aria-pressed="'+value+'"';
 const repository='https://github.com/GodModeAI2025/prismenspur';
-const repositoryReady=false;
 function nav(){
   $('tools').innerHTML=(game?btn('home',icon('back')+'<span>Start</span>','quiet','aria-label="Zur Startseite"'):'')+
     named('audio',prefs.muted||!prefs.volume?'mute':'sound','Ton einstellen','quiet')+
     btn('help',icon('help')+'<span>Spielregeln</span>','quiet','aria-label="Spielregeln und Tastatur"')+
-    (repositoryReady?'<a aria-label="Privates Projekt auf GitHub" title="Privates Projekt auf GitHub" rel="noopener noreferrer" target="_blank" href="'+repository+'">'+icon('git')+'<span>GitHub</span></a>':
-      btn('project',icon('git')+'<span>GitHub</span>','project','aria-label="Projekt und GitHub"'));
+    '<a aria-label="Privates Projekt auf GitHub" title="Privates Projekt auf GitHub" rel="noopener noreferrer" target="_blank" href="'+repository+'">'+icon('git')+'<span>GitHub</span></a>';
 }
 function landing(){
   const mode=prefs.mode;
@@ -434,7 +432,6 @@ function perform(id){
     }
     case 'mode':prefs.mode=index;break;
     case 'rule':prefs.repeat=!prefs.repeat;break;
-    case 'project':return show('project','Über Prismenspur','<p>Ein Deduktionsspiel im Glasatelier. Alle Grafiken und Klänge entstehen hier im Browser. Die Anleitung und die Quellenhinweise liegen der lokalen Ausgabe bei.</p><h3>GitHub</h3><p>Das private Projekt GodModeAI2025/prismenspur ist in dieser Ausgabe noch nicht verlinkt. Die Adresse wird erst nach Bestätigung des Repositorys freigeschaltet.</p>'+btn('close','Schließen','secondary'));
     case 'help':return help();
     case 'audio':return audioDialog();
     case 'mute':

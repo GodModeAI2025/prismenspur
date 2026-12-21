@@ -15,6 +15,18 @@ async function report(p){
  await file.delete();return text;
 }
 const names=['Rubin','Honig','Jade','Azur','Iris','Koralle'];
+async function checkRepository(page){
+  const link=page.getByRole('link',{name:'Privates Projekt auf GitHub'});
+  assert.equal(await link.locator('svg').count(),1);
+  // Capture the real click and its intended destination without contacting GitHub.
+  await link.evaluate(a=>a.addEventListener('click',e=>{
+    e.preventDefault();
+    window.clickedRepo=[e.isTrusted,a.href,a.target,a.relList.contains('noopener'),a.relList.contains('noreferrer')];
+  },{once:true}));
+  await link.click();
+  assert.deepEqual(await page.evaluate(()=>window.clickedRepo),
+    [true,'https://github.com/GodModeAI2025/prismenspur','_blank',true,true]);
+}
 async function test(engine){
  const b=await engine.launch();
  try {
@@ -28,11 +40,7 @@ async function test(engine){
   let p=await context.newPage();
   await p.goto(url);
   console.log(engine.name(), b.version());
-  if(await get(p,'project').count()){
-    await click(p,'project');
-    assert.match(await p.locator('dialog').innerText(),/GodModeAI2025\/prismenspur/);
-    await click(p,'close');
-  }else assert.equal(await p.locator('a').getAttribute('href'),'https://github.com/GodModeAI2025/prismenspur');
+  await checkRepository(p);
   assert.equal(await p.locator('.glint').first().evaluate(e=>getComputedStyle(e).animationName),'none');
   await click(p,'audio');await click(p,'mute');
   assert((await stored(p)).p.muted);
@@ -47,6 +55,8 @@ async function test(engine){
   await click(p,'rule');await p.reload();
   assert.equal(await get(p,'rule').getAttribute('aria-checked'),'false');
   await click(p,'start');
+  await checkRepository(p);
+  console.log('GitHub icon and intercepted click on start and game screens OK');
   const sol=(await read(p)).code;
   assert.equal(new Set(sol).size,4);
   await click(p,'pick-1');await click(p,'pick-2');await click(p,'pick-1');
