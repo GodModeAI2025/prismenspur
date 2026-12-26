@@ -1,5 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
+let drag=null;
 const modal=$('modal'), main=$('main'), key='prismenspur.1';
 const modes={solo:'Solo',local:'Lokal',net:'Zwei Geräte'};
 let prefs={repeat:true,mode:'solo',volume:32,muted:false};
@@ -58,10 +59,10 @@ const dim=condition=>condition?'disabled':'';
 const pressed=value=>'aria-pressed="'+value+'"';
 const repository='https://github.com/GodModeAI2025/prismenspur';
 function nav(){
-  $('tools').innerHTML=(game?btn('home',icon('back')+'<span>Start</span>','quiet','aria-label="Zur Startseite"'):'')+
+  $('tools').innerHTML=(game?btn('home',icon('back')+'<span>Start</span>','quiet','aria-label="Start"'):'')+
     named('audio',prefs.muted||!prefs.volume?'mute':'sound','Ton einstellen','quiet')+
     btn('help',icon('help')+'<span>Spielregeln</span>','quiet','aria-label="Spielregeln und Tastatur"')+
-    '<a aria-label="Privates Projekt auf GitHub" title="Privates Projekt auf GitHub" rel="noopener noreferrer" target="_blank" href="'+repository+'">'+icon('git')+'<span>GitHub</span></a>';
+    '<a aria-label="Projekt auf GitHub" title="Projekt auf GitHub" rel="noopener noreferrer" target="_blank" href="'+repository+'">'+icon('git')+'<span>GitHub</span></a>';
 }
 function landing(){
   const mode=prefs.mode;
@@ -106,14 +107,14 @@ function edit(set){
   return `<div class="tray" role="group" aria-label="Reihe bearbeiten">
     ${g.draft.map((v,i)=>btn('slot-'+i,(v<0?'<span>＋</span>':gem(v))+'<small>'+(i+1)+'</small>','slot'+(marked===i?' marked':''),pressed(i===g.at)+' aria-label="Stelle '+(i+1)+', '+(v<0?'leer':titleOf(v))+(marked===i?', zum Tauschen gewählt':'')+'" '+dim(locked))).join('')}
     </div>
-    ${recent}<div class="hint ${last?'hasRecent':''}">${locked?'Warte auf die Auswertung …':marked!==null?'Zweite Stelle zum Tauschen oder ein neues Glas wählen.':full?'Zum Tauschen zwei Stellen antippen.':'Wähle ein Glas für Stelle '+pos+'.'}</div>
+    ${recent}<div class="hint ${last?'hasRecent':''}">${locked?'Warte auf die Auswertung …':marked!==null?'Zweite Stelle zum Tauschen oder ein neues Glas wählen.':full?'Tauschen durch Ziehen oder zwei Tipps.':'Glas für Stelle '+pos+' antippen oder ziehen.'}</div>
     <div class="palette" role="group" aria-label="Gläser">
-      ${names.map((name,i)=>btn('pick-'+i,gem(i)+'<span>'+name+'</span><kbd>'+(i+1)+'</kbd>','','aria-label="'+titleOf(i)+', Taste '+(i+1)+'" aria-keyshortcuts="'+(i+1)+'" '+dim(locked))).join('')}
+      ${names.map((name,i)=>btn('pick-'+i,gem(i)+'<span>'+name+'</span><kbd>'+(i+1)+'</kbd>','','aria-description="'+forms[i]+', Taste '+(i+1)+'" aria-keyshortcuts="'+(i+1)+'" '+dim(locked))).join('')}
     </div>
     <div class="actions">
       ${named('undo','undo','Letzten Schritt zurücknehmen','secondary',dim(!g.undo.length||locked))}
       ${named('clear','erase','Reihe leeren','secondary',dim(!g.draft.some(v=>v>=0)||locked))}
-      ${btn('check',icon(set?'lock':'check')+(set?'Versiegeln':'Prüfen'),'primary',dim(!full||locked))}
+      ${btn('check',icon(set?'lock':'check')+(set?'Versiegeln':'Prüfen'),'primary',dim(!full||locked)+' aria-keyshortcuts="Control+Enter Meta+Enter" title="⌘/Strg + Enter"')}
     </div>
     <div class="lower">
       ${!set?btn('notes',icon('pencil')+'Notizen'+(g.notes.length?' ('+g.notes.length+')':''),'quiet','aria-expanded="'+notesOpen+'"')+btn('give','Aufgeben','quiet',dim(locked)):''}
@@ -166,6 +167,7 @@ function view(){
   return workshop();
 }
 function draw(focus=false){
+  endDrag();
   const target=document.activeElement?.dataset.do;
   const scroll=document.querySelector('.log')?.scrollTop;
   document.body.classList.toggle('playing',!!game);
@@ -211,9 +213,10 @@ function beginEdit(){
   if(game.undo.length>100) game.undo.shift();
   marked=null;
 }
-function choose(n){
+function choose(n,at=game.at){
   const g=game;
   beginEdit();
+  g.at=at;
   const used=g.draft.indexOf(n);
   if(!g.repeat&&used!==-1) g.draft[used]=g.draft[g.at];
   g.draft[g.at]=n;
@@ -286,8 +289,8 @@ function help(){
     <div class="example">Geheim ${crystals([0,2,0,3])}Probe ${crystals([0,0,1,0])}</div>
     <p><b>1 exakt · 1 versetzt</b> – Der erste Rubin stimmt und wird zuerst gezählt. Für die beiden anderen Rubine der Probe bleibt nur ein Rubin an anderer Stelle übrig. Honig fehlt. Keine Zahl verrät, welche Stellen getroffen wurden.</p>
     <h3>Bearbeiten &amp; Tastatur</h3>
-    <p>Wähle ein Glas per Tipp oder mit <b>1–6</b>. Tippe eine Stelle und dann ein Glas zum Ersetzen an. Zwei Stellen nacheinander tauschen die Gläser. Die Pfeiltasten ← und → wechseln die Stelle. Mit Umschalt und Pfeil verschiebst du ein Glas.</p>
-    <p><b>⌘/Strg + Z</b> nimmt den letzten Schritt zurück. <b>Rücktaste</b> löscht ein Glas. Wähle mit <b>Tab</b> eine Taste und aktiviere sie mit <b>Enter</b> oder der <b>Leertaste</b>. <b>Esc</b> schließt ein Fenster.</p>
+    <p>Ziehe ein Glas auf eine Stelle oder wähle es per Tipp oder mit <b>1–6</b>. Ziehst du ein Glas auf ein anderes in der Reihe, tauschen sie den Platz. Tippe eine Stelle und dann ein Glas zum Ersetzen an. Zwei Stellen nacheinander tauschen die Gläser. Die Pfeiltasten ← und → wechseln die Stelle. Mit Umschalt und Pfeil verschiebst du ein Glas.</p>
+    <p><b>⌘/Strg + Enter</b> versiegelt oder prüft eine vollständige Reihe. <b>⌘/Strg + Z</b> nimmt den letzten Schritt zurück. <b>Rücktaste</b> löscht ein Glas. Wähle mit <b>Tab</b> eine Taste und aktiviere sie mit <b>Enter</b> oder der <b>Leertaste</b>. <b>Esc</b> schließt ein Fenster.</p>
     <p>Streiche in den Notizen Gläser je Stelle. Diese Merkhilfe prüft keine Lösung. Der Pfeil am Probenblatt speichert die bisherigen Wertungen als Text.</p>
     <h3>Zu zweit</h3>
     <p>Lokal legt Person 1 die Folge und versiegelt sie vor der Übergabe. Auf zwei Geräten beginnt Gerät 1 als Setzer. Gerät 2 rät. Bei der Revanche tauscht ihr die Rollen.</p>
@@ -500,18 +503,67 @@ function perform(id){
     else main.querySelector('.tray').scrollIntoView({block:'nearest'});
   }
 }
+function endDrag(){
+  drag?.target?.classList.remove('drop');
+  drag?.source.classList.remove('moving');
+  drag=null;
+}
+main.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||modal.open||!active())return;
+  const source=e.target.closest('.slot,.palette button');
+  if(!source)return;
+  delete source.dataset.dragged;
+  const [type,n]=source.dataset.do.split('-');
+  if(type==='slot'&&game.draft[n]<0)return;
+  drag={source,type,n:+n,id:e.pointerId,x:e.clientX,y:e.clientY};
+  source.setPointerCapture(e.pointerId);
+});
+main.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8&&!drag.moving)return;
+  drag.source.dataset.dragged='';
+  drag.moving=true;
+  drag.source.classList.add('moving');
+  drag.target?.classList.remove('drop');
+  drag.target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.slot');
+  drag.target?.classList.add('drop');
+});
+main.addEventListener('pointerup',e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const {type,n,moving}=drag;
+  endDrag();
+  if(!moving)return;
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.slot');
+  if(!target||!active()||modal.open)return;
+  const index=Number(target.dataset.do.split('-')[1]);
+  if(type==='pick')choose(n,index);
+  else if(n!==index){marked=n;slot(index)}
+  else return;
+  save();draw();
+});
+main.addEventListener('lostpointercapture',e=>{if(e.pointerId===drag?.id)endDrag()});
+window.addEventListener('blur',endDrag);
 document.addEventListener('click',event=>{
   const b=event.target.closest('button');
+  if(b&&event.detail&&'dragged' in b.dataset)return;
   if(b&&!b.disabled&&(!modal.open||modal.contains(b))) perform(b.dataset.do);
 });
 document.addEventListener('keydown',e=>{
-  if(modal.open||!active()||e.altKey||e.isComposing) return;
+  if(modal.open||drag||!active()||e.altKey||e.isComposing) return;
   if(e.ctrlKey||e.metaKey){
+    if(e.key==='Enter'){
+      e.preventDefault();
+      if(!e.repeat&&!e.shiftKey) main.querySelector('[data-do="check"]:enabled')?.click();
+      return;
+    }
     if(e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();perform('undo');}
     return;
   }
   if(e.repeat&&['Enter',' ','1','2','3','4','5','6','Backspace'].includes(e.key)) {e.preventDefault();return;}
-  if(/^[1-6]$/.test(e.key)) perform('pick-'+(Number(e.key)-1));
+  if(/^[1-6]$/.test(e.key)){
+    e.preventDefault();perform('pick-'+(Number(e.key)-1));
+    main.querySelector('.slot[aria-pressed=true]').focus({preventScroll:true});
+  }
   else if(['ArrowRight','ArrowLeft'].includes(e.key)){
     e.preventDefault();
     const g=game,n=(g.at+(e.key==='ArrowRight'?1:3))%4;
@@ -521,8 +573,9 @@ document.addEventListener('keydown',e=>{
   } else if(e.key==='Backspace'){
     e.preventDefault();
     const g=game;
+    if(!g.draft.some(v=>v>=0))return;
     beginEdit();
-    if(g.draft[g.at]===-1) g.at=(g.at+3)%4;
+    while(g.draft[g.at]===-1)g.at=(g.at+3)%4;
     g.draft[g.at]=-1;save();draw();say(describe(g.draft));
   }
 });

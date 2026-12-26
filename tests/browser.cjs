@@ -16,7 +16,7 @@ async function report(p){
 }
 const names=['Rubin','Honig','Jade','Azur','Iris','Koralle'];
 async function checkRepository(page){
-  const link=page.getByRole('link',{name:'Privates Projekt auf GitHub'});
+  const link=page.getByRole('link',{name:'Projekt auf GitHub'});
   assert.equal(await link.locator('svg').count(),1);
   // Capture the real click and its intended destination without contacting GitHub.
   await link.evaluate(a=>a.addEventListener('click',e=>{
@@ -59,6 +59,17 @@ async function test(engine){
   console.log('GitHub icon and intercepted click on start and game screens OK');
   const sol=(await read(p)).code;
   assert.equal(new Set(sol).size,4);
+  const drag=async(a,b)=>{
+    const from=await get(p,a).boundingBox(),to=await get(p,b).boundingBox();
+    await p.mouse.move(from.x+12,from.y+12);await p.mouse.down();
+    await p.mouse.move(to.x+12,to.y+12,{steps:8});await p.mouse.up();
+  };
+  await drag('pick-3','slot-3');assert.deepEqual((await read(p)).draft,[-1,-1,-1,3]);
+  await drag('slot-3','slot-1');assert.deepEqual((await read(p)).draft,[-1,3,-1,-1]);
+  await drag('pick-5','check');assert.deepEqual((await read(p)).draft,[-1,3,-1,-1]);
+  await p.keyboard.press('ArrowLeft');await p.keyboard.press('Backspace');
+  assert.deepEqual((await read(p)).draft,[-1,-1,-1,-1]);
+  await click(p,'pick-1');await click(p,'clear');
   await click(p,'pick-1');await click(p,'pick-2');await click(p,'pick-1');
   assert.deepEqual((await read(p)).draft,[-1,2,1,-1]);
   await click(p,'undo');await click(p,'slot-0');await click(p,'slot-1');
@@ -116,7 +127,7 @@ async function test(engine){
   assert.equal(await p.locator('#main .gem').count(),0);
   assert.equal(await p.locator('#live').textContent(),'');
   await click(p,'uncover');assert.deepEqual((await read(p)).undo,[]);
-  await p.keyboard.type('6654');await click(p,'check');
+  await p.keyboard.type('6654');await p.keyboard.press('Control+Enter');
   assert.equal((await read(p)).result,'win');
   await click(p,'again');assert.match(await p.locator('.pause').innerText(),/Person 2/);
   await click(p,'uncover');await p.keyboard.type('6611');await click(p,'check');

@@ -1,5 +1,11 @@
 # Prismenspur · Prüfstand vom 22. Dezember 2026
 
+> **Aktuelle Fassung vom 26. Dezember 2026** · [Bedienung und Bildvergleich](PROMPT.md) · [Umsetzung und Tests](docs/ARCHITEKTUR.md)
+>
+> SHA-256 der aktuellen `index.html` ist `043d4086c10c81d6b8897da3950c08bef3ebb6563f972b65cf4829c9f8104a5f`.
+>
+> Die Messwerte und Netzwerktests im ursprünglichen Bericht unten gelten für den damaligen Stand.
+
 Die Ausgabe `Prismenspur.zip` enthält die selbstständige `index.html`. Die separat gelieferte Datei `Prismenspur.html` ist bytegleich. Der SHA-256-Wert der HTML-Datei lautet `3c95fe7b8a611aad733213c450e26e90fcd3b82c50cf8dde43beea3a2ec39b85`.
 
 Gegenüber dem geprüften Stand `fd22ce4f3e477080ae1c9862089c29930647ba99` ändert die App ausschließlich den GitHub-Verweis. Spielablauf, Zugriff auf die geheime Folge, Speicher- und TURN-Einstellungen blieben unverändert.

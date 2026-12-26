@@ -35,13 +35,16 @@ function gemArt(i){
   const scale=s=>outer.map(([x,y])=>[50+(x-50)*s,center+(y-center)*s]);
   const top=scale(.67), lip=scale(.91);
   const polygon=(xy,c,o=1)=>'<polygon points="'+xy.map(p=>p.join(',')).join(' ')+'" fill="'+c+'" opacity="'+o+'"/>';
-  let art=polygon(outer,ink[i])+polygon(lip,jewel[i]);
+  let art='<g transform="translate(0 3)">'+polygon(outer,ink[i])+'</g>'+polygon(outer,ink[i])+polygon(lip,jewel[i]);
   for(let j=0;j<outer.length;j++){
     const k=(j+1)%outer.length;
     art+=polygon([outer[j],outer[k],top[k]],j%3?'white':ink[i],[.66,.25,.49,.33][j%4]);
     art+=polygon([outer[j],top[k],top[j]],j%2?ink[i]:'white',.36);
     art+=polygon([top[j],top[k],[48,center+8]],j%2?'#251344':'white',.21);
   }
+  const crown=scale(.7), [x,y]=crown.reduce((a,b)=>a[0]+a[1]<b[0]+b[1]?a:b);
+  art+=polygon(crown,'url(#edge)')+polygon(top,jewel[i],.28);
+  art+='<path d="M'+x+' '+(y-10)+'q0 10 10 10q-10 0 -10 10q0 -10 -10 -10q10 0 10 -10" fill="#ffffec"/>';
   return '<symbol id="cut'+i+'" viewBox="0 0 100 100">'+art+polygon(top,'url(#shine)')+
     '<path d="'+etch[i]+'" stroke="#2d2027" stroke-opacity=".56" stroke-width="7" stroke-linejoin="round" fill="none"/>'+
     '<path d="'+etch[i]+'" stroke="white" stroke-width="4" stroke-linejoin="round" fill="none"/></symbol>';
@@ -50,7 +53,7 @@ function gem(i){
   return '<svg class="gem" aria-hidden="true" viewBox="0 0 100 100"><use href="#cut'+i+'"/></svg>';
 }
 function definitions(){
-  return '<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><linearGradient id="shine" x2=".3" y2="1"><stop stop-color="#fff" stop-opacity=".44"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#19051d" stop-opacity=".22"/></linearGradient>'+
+  return '<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><linearGradient id="edge" x2=".6" y2="1"><stop stop-color="#fff"/><stop offset=".37" stop-color="#fff" stop-opacity=".12"/><stop offset=".55" stop-color="#090e52" stop-opacity=".27"/><stop offset="1" stop-color="#ffe4a8" stop-opacity=".55"/></linearGradient><linearGradient id="shine" x2=".3" y2="1"><stop stop-color="#fff" stop-opacity=".44"/><stop offset=".38" stop-color="#fff" stop-opacity=".17"/><stop offset=".39" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#19051d" stop-opacity=".22"/></linearGradient>'+
     names.map((_,i)=>gemArt(i)).join('')+'</defs></svg>';
 }
 function illustration(){

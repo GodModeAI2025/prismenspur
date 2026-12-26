@@ -2,6 +2,8 @@
 
 Vier Gläser, sechs Formen und zehn Versuche. Jede Probe liefert zwei Zahlen. Welche Gläser an der richtigen Stelle liegen, musst du selbst herausfinden.
 
+[Jetzt spielen](https://godmodeai2025.github.io/prismenspur/) · [**Spielszene als GIF** · 6,7 s](bilder/spiel.gif) · [Vorher und nachher](PROMPT.md#bildvergleich) · [Steuerung](PROMPT.md#bedienung) · [Architektur](docs/ARCHITEKTUR.md)
+
 ## Öffnen
 
 Entpacke das ZIP und öffne [index.html](index.html) per Doppelklick in einem aktuellen Browser. Du kannst diese eine Datei auch allein mitnehmen. Grafiken, Stile, Spiellogik und Klangerzeugung sind eingebettet. Für Solo und Lokal brauchst du weder Internet noch Anmeldung.
