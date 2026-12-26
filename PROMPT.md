@@ -16,6 +16,8 @@ Geschliffene Ränder, Schatten und die Vertiefung des Fachs heben die Gläser vo
 
 ## Wiederholbare Prüfung
 
+Prüfe auch das Querformat mit der Safari-Leiste und dem Displayausschnitt auf beiden Seiten. Die äußersten Gläser, die Farbauswahl und der Projektlink bleiben auch im Querformat erreichbar.
+
 Lokal 5412 als Folge setzen. Nach der Übergabe 5142 eingeben, die beiden mittleren Gläser tauschen und prüfen. Ein Ablegen neben der Reihe darf kein Glas versetzen.
 
 Mit eingerichteter Testumgebung laufen `node build.cjs --check`, `node tests/browser.cjs`, `node tests/net.cjs`. Die [Architektur](docs/ARCHITEKTUR.md) nennt die verwendeten Bausteine und die Grenzen der Prüfung.
